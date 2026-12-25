@@ -1,9 +1,7 @@
 #include <windows.h>
-#include <urlmon.h>
 #include <shlobj.h>
 #include <string>
 #include <cstring>
-#pragma comment(lib, "urlmon.lib")
 #pragma comment(lib, "shell32.lib")
 
 static bool ArabicUI() { return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ARABIC; }
@@ -13,103 +11,6 @@ static void Fail(const wchar_t* ar, const wchar_t* en) {
 }
 
 static bool Exists(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
-
-static std::wstring EnvVar(const wchar_t* name) {
-    wchar_t buf[MAX_PATH];
-    DWORD n = GetEnvironmentVariableW(name, buf, MAX_PATH);
-    return (n > 0 && n < MAX_PATH) ? std::wstring(buf) : L"";
-}
-
-static bool RootHasDotNet8(const std::wstring& root) {
-    if (root.empty()) return false;
-    std::wstring pattern = root + L"\\shared\\Microsoft.WindowsDesktop.App\\8.*";
-    WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(pattern.c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    FindClose(h); return true;
-}
-
-static std::wstring FindDotNet8Root() {
-    std::wstring candidates[] = {
-        EnvVar(L"DOTNET_ROOT_X64"),
-        EnvVar(L"DOTNET_ROOT(x64)"),
-        EnvVar(L"DOTNET_ROOT"),
-    };
-    for (const auto& root : candidates)
-        if (RootHasDotNet8(root)) return root;
-    std::wstring pf = EnvVar(L"ProgramFiles");
-    if (!pf.empty() && RootHasDotNet8(pf + L"\\dotnet")) return pf + L"\\dotnet";
-    std::wstring local = EnvVar(L"LOCALAPPDATA");
-    if (!local.empty() && RootHasDotNet8(local + L"\\Microsoft\\dotnet"))
-        return local + L"\\Microsoft\\dotnet";
-    std::wstring profile = EnvVar(L"USERPROFILE");
-    if (!profile.empty() && RootHasDotNet8(profile + L"\\.dotnet"))
-        return profile + L"\\.dotnet";
-    return L"";
-}
-
-static bool HasDotNet8() { return !FindDotNet8Root().empty(); }
-
-static bool HasWinAppRuntime16In(HKEY root) {
-    const wchar_t* subKey =
-        L"SOFTWARE\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages";
-    HKEY key;
-    if (RegOpenKeyExW(root, subKey, 0, KEY_READ, &key) != ERROR_SUCCESS) return false;
-    const std::wstring prefix = L"Microsoft.WindowsAppRuntime.1.6_";
-    bool found = false;
-    for (DWORD i = 0;; i++) {
-        wchar_t name[512]; DWORD len = 512;
-        LONG r = RegEnumKeyExW(key, i, name, &len, nullptr, nullptr, nullptr, nullptr);
-        if (r != ERROR_SUCCESS) break;
-        std::wstring package(name, len);
-        if (package.rfind(prefix, 0) == 0 && package.find(L"_x64__") != std::wstring::npos) {
-            found = true;
-            break;
-        }
-    }
-    RegCloseKey(key);
-    return found;
-}
-
-static bool HasWinAppRuntime16() {
-    return HasWinAppRuntime16In(HKEY_LOCAL_MACHINE) || HasWinAppRuntime16In(HKEY_CURRENT_USER);
-}
-
-static bool DownloadAndRun(const wchar_t* url, const wchar_t* fileName, const wchar_t* args) {
-    wchar_t temp[MAX_PATH]; GetTempPathW(MAX_PATH, temp);
-    std::wstring path = std::wstring(temp) + fileName;
-    if (FAILED(URLDownloadToFileW(nullptr, url, path.c_str(), 0, nullptr))) return false;
-    SHELLEXECUTEINFOW sei{}; sei.cbSize = sizeof(sei); sei.fMask = SEE_MASK_NOCLOSEPROCESS;
-    sei.lpFile = path.c_str(); sei.lpParameters = args; sei.nShow = SW_HIDE;
-    if (!ShellExecuteExW(&sei)) return false;
-    WaitForSingleObject(sei.hProcess, INFINITE);
-    DWORD code = 1; GetExitCodeProcess(sei.hProcess, &code);
-    CloseHandle(sei.hProcess);
-    return code == 0 || code == 3010;
-}
-
-static bool EnsureRuntimes() {
-    std::wstring dotnetRoot = FindDotNet8Root();
-    if (dotnetRoot.empty()) {
-        if (!DownloadAndRun(L"https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe",
-                            L"windowsdesktop-runtime-win-x64.exe", L"/install /quiet /norestart") ||
-            (dotnetRoot = FindDotNet8Root()).empty()) {
-            Fail(L"تعذر تثبيت .NET 8 Desktop Runtime من مايكروسوفت. تحقق من الاتصال بالإنترنت ثم حاول مرة أخرى.",
-                 L"Could not install the .NET 8 Desktop Runtime from Microsoft. Check your internet connection and try again.");
-            return false;
-        }
-    }
-    if (EnvVar(L"DOTNET_ROOT").empty())
-        SetEnvironmentVariableW(L"DOTNET_ROOT", dotnetRoot.c_str());
-    if (!HasWinAppRuntime16()) {
-        if (!DownloadAndRun(L"https://aka.ms/windowsappsdk/1.6/latest/windowsappruntimeinstall-x64.exe",
-                            L"windowsappruntimeinstall-x64.exe", L"--quiet --force") || !HasWinAppRuntime16()) {
-            Fail(L"تعذر تثبيت Windows App SDK 1.6 من مايكروسوفت. تحقق من الاتصال بالإنترنت ثم حاول مرة أخرى.",
-                 L"Could not install Windows App SDK 1.6 from Microsoft. Check your internet connection and try again.");
-            return false;
-        }
-    }
-    return true;
-}
 
 static bool CreateDirs(const std::wstring& dir) {
     size_t pos = 0;
@@ -154,10 +55,32 @@ static bool WriteFileBytes(const std::wstring& path, const unsigned char* data, 
     return ok;
 }
 
+
+static bool HasBundledRuntimes(const std::wstring& dir) {
+    const wchar_t* required[] = {
+        L"\\ExplorerPatcherArabic.exe", L"\\ExplorerPatcherArabic.dll",
+        L"\\ExplorerPatcherArabic.runtimeconfig.json", L"\\coreclr.dll",
+        L"\\hostfxr.dll", L"\\hostpolicy.dll", L"\\Microsoft.ui.xaml.dll",
+        L"\\Microsoft.WindowsAppRuntime.dll", L"\\resources.pri",
+        L"\\App.xbf", L"\\MainWindow.xbf",
+    };
+    for (const wchar_t* name : required)
+        if (!Exists(dir + name)) return false;
+    HANDLE file = CreateFileW((dir + L"\\ExplorerPatcherArabic.runtimeconfig.json").c_str(),
+                              GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    char buf[4096] = {}; DWORD read = 0;
+    bool ok = ReadFile(file, buf, sizeof(buf) - 1, &read, nullptr) &&
+              strstr(buf, "includedFrameworks") != nullptr;
+    CloseHandle(file);
+    return ok;
+}
+
 static std::wstring ExtractApp() {
     wchar_t local[MAX_PATH];
     if (FAILED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local))) return L"";
-    std::wstring dir = std::wstring(local) + L"\\ExplorerPatcherArabic\\app-1.0.0";
+    std::wstring dir = std::wstring(local) + L"\\ExplorerPatcherArabic\\app-1.0.1";
     std::wstring exe = dir + L"\\ExplorerPatcherArabic.exe";
 
     HRSRC res = FindResourceW(nullptr, MAKEINTRESOURCEW(101), RT_RCDATA);
@@ -170,7 +93,7 @@ static std::wstring ExtractApp() {
     char stamp[64];
     int stampLength = wsprintfA(stamp, "%lu-%I64u", packSize, PackHash(pack, packSize));
     std::wstring stampPath = dir + L"\\.pack-stamp";
-    if (Exists(exe) && Exists(dir + L"\\resources.pri")) {
+    if (HasBundledRuntimes(dir)) {
         HANDLE stampFile = CreateFileW(stampPath.c_str(), GENERIC_READ, FILE_SHARE_READ,
                                        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (stampFile != INVALID_HANDLE_VALUE) {
@@ -209,9 +132,7 @@ static std::wstring ExtractApp() {
         if (!WriteFileBytes(path, pack + offset, (size_t)fileSize)) return L"";
         offset += (size_t)fileSize;
     }
-    if (!Exists(exe) || !Exists(dir + L"\\resources.pri") ||
-        !Exists(dir + L"\\App.xbf") || !Exists(dir + L"\\MainWindow.xbf"))
-        return L"";
+    if (!HasBundledRuntimes(dir)) return L"";
     WriteFileBytes(stampPath, (const unsigned char*)stamp, stampLength);
     return exe;
 }
@@ -222,6 +143,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR cmdLine, int) {
         Fail(L"تعذر تجهيز ملفات التطبيق.", L"Could not prepare the app files.");
         return 1;
     }
+    SetEnvironmentVariableW(L"DOTNET_ROOT", nullptr);
+    SetEnvironmentVariableW(L"DOTNET_ROOT_X64", nullptr);
+    SetEnvironmentVariableW(L"DOTNET_ROOT(x64)", nullptr);
     std::wstring command = L"\"" + exe + L"\"";
     if (cmdLine && *cmdLine) command += L" " + std::wstring(cmdLine);
     STARTUPINFOW si{}; si.cb = sizeof(si); PROCESS_INFORMATION pi{};
