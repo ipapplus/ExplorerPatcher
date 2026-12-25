@@ -1,0 +1,8 @@
+<Window
+    x:Class="ExplorerPatcherArabic.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="ExplorerPatcher">
+    <Grid x:Name="RootGrid" FlowDirection="RightToLeft"
+          Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" />
+</Window>
