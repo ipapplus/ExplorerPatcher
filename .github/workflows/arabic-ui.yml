@@ -37,7 +37,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "arabic-ui-v1.0.0"
+          $tag = "arabic-ui-v1.0.1"
           $notes = @"
           <div dir="rtl">
 
@@ -54,5 +54,5 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag arabic-ui/publish/win-x64/ExplorerPatcherArabic.exe --clobber
           } else {
-            gh release create $tag arabic-ui/publish/win-x64/ExplorerPatcherArabic.exe --title "واجهة ExplorerPatcher العربية 1.0.0" --notes $notes
+            gh release create $tag arabic-ui/publish/win-x64/ExplorerPatcherArabic.exe --title "واجهة ExplorerPatcher العربية 1.0.1" --notes $notes
           }
