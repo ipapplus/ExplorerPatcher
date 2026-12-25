@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $appDir = "$PSScriptRoot\publish\app"
 if (Test-Path $appDir) { Remove-Item $appDir -Recurse -Force }
 
-dotnet publish "$PSScriptRoot\ExplorerPatcherArabic\ExplorerPatcherArabic.csproj" -c Release -r win-x64 --self-contained false -p:Platform=x64 -p:PublishSingleFile=false -o $appDir
+dotnet publish "$PSScriptRoot\ExplorerPatcherArabic\ExplorerPatcherArabic.csproj" -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:PublishSingleFile=false -o $appDir
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
 
 foreach ($required in 'ExplorerPatcherArabic.exe', 'resources.pri', 'App.xbf', 'MainWindow.xbf') {
