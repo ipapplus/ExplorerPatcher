@@ -1,0 +1,58 @@
+name: Arabic WinUI 3 settings
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "arabic-ui/**"
+      - ".github/workflows/arabic-ui.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build single exe
+        shell: pwsh
+        run: ./arabic-ui/Build.ps1
+      - name: Verify exe
+        shell: pwsh
+        run: |
+          $exe = "arabic-ui/publish/win-x64/ExplorerPatcherArabic.exe"
+          if (-not (Test-Path $exe)) { throw "exe missing" }
+          Get-Item $exe | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ExplorerPatcherArabic
+          path: arabic-ui/publish/win-x64/ExplorerPatcherArabic.exe
+      - name: Publish release
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "arabic-ui-v1.0.0"
+          $notes = @"
+          <div dir="rtl">
+
+          جديد
+          واجهة إعدادات عربية باتجاه من اليمين إلى اليسار، مبنية بـ WinUI 3.
+          الإعدادات تنحفظ في الريجستري مباشرة، ومحرك ExplorerPatcher نفسه ما تغير.
+
+          تحديث اللغة العربية
+          تعريب واجهة الإعدادات وضبط اتجاهها.
+
+          </div>
+          "@
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag arabic-ui/publish/win-x64/ExplorerPatcherArabic.exe --clobber
+          } else {
+            gh release create $tag arabic-ui/publish/win-x64/ExplorerPatcherArabic.exe --title "واجهة ExplorerPatcher العربية 1.0.0" --notes $notes
+          }
