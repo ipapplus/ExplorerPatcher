@@ -217,7 +217,6 @@ static std::wstring ExtractApp() {
 }
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR cmdLine, int) {
-    if (!EnsureRuntimes()) return 1;
     std::wstring exe = ExtractApp();
     if (exe.empty()) {
         Fail(L"تعذر تجهيز ملفات التطبيق.", L"Could not prepare the app files.");
