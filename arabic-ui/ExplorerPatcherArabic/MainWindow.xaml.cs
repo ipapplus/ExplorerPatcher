@@ -97,7 +97,7 @@ public sealed partial class MainWindow : Window
             _content.Children.Add(Card("التعريب والواجهة", "أحمد", null));
             _content.Children.Add(LinkCard("مستودع الواجهة العربية", "github.com/ipapplus/ExplorerPatcher", "https://github.com/ipapplus/ExplorerPatcher"));
             _content.Children.Add(LinkCard("المشروع الأصلي", "github.com/valinet/ExplorerPatcher", "https://github.com/valinet/ExplorerPatcher"));
-            _content.Children.Add(Card("الإصدار", "1.0.0", null));
+            _content.Children.Add(Card("الإصدار", "1.0.1", null));
             _loading = false;
             return;
         }
